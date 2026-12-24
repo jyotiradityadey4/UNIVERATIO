@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1220">
+<title>UNIVERATIO | Multi-Year Financial Analyzer</title>
+<style>
+:root{--bg:#0b1220;--panel:#121d2e;--panel2:#18263a;--line:#293950;--text:#edf3fb;--muted:#9aabc0;--accent:#69d2b1;--blue:#79aefc;--yellow:#f2ca75}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,Arial}
+header{padding:22px 16px;background:linear-gradient(135deg,#13243a,#101827);border-bottom:1px solid var(--line)}
+.wrap{max-width:1200px;margin:auto;padding:0 14px}h1{margin:0;font-size:26px}header p,.muted,.small{color:var(--muted)}header p{margin:4px 0 0;font-size:13px}
+nav,.row,.years{display:flex;gap:8px;flex-wrap:wrap;align-items:center}nav{overflow:auto;padding:12px 0}
+.tab,.yearbtn{white-space:nowrap;background:var(--panel);color:var(--muted);border:1px solid var(--line);padding:9px 13px;border-radius:10px}
+.tab.active,.yearbtn.active{background:#1d3b43;color:var(--accent);border-color:#347968}
+main{padding:14px 0 45px}.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:16px;margin-bottom:14px;min-width:0}
+.card h2{font-size:17px;margin:0 0 10px}.drop{border:1.5px dashed #48627f;border-radius:13px;padding:24px 14px;text-align:center;background:#101b2b}
+button{border:0;border-radius:10px;background:var(--accent);color:#092018;font-weight:700;padding:11px 14px;cursor:pointer}
+button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+.row>*{flex:1}.row button{flex:0 0 auto}input,select{background:#0d1726;border:1px solid var(--line);border-radius:9px;color:var(--text);padding:9px;width:100%;min-width:100px}
+label{display:block;color:var(--muted);font-size:12px;margin:9px 0 4px}.small{font-size:12px}
+.note{border-left:3px solid var(--yellow);padding:9px 11px;background:#292719;color:#e7d7a8;font-size:12px;border-radius:5px;margin-top:12px}
+.hidden{display:none!important}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:700px;font-size:13px}
+th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:middle}th{color:var(--muted);background:var(--panel);position:sticky;top:0}
+td input{min-width:110px}.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.stat{background:var(--panel2);padding:12px;border-radius:11px}.stat strong{display:block;font-size:21px;color:var(--accent)}.stat span{font-size:12px;color:var(--muted)}
+.ratio-group{margin-top:16px}.ratio-group h3{font-size:14px;color:var(--blue);margin:0 0 6px}
+.ratio{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.ratio b{text-align:right;white-space:nowrap}
+.ratio small{display:block;color:var(--muted);font-size:11px}.pill{display:inline-block;border-radius:20px;padding:3px 8px;font-size:11px;background:#203b36;color:var(--accent)}
+.warn{background:#3b3020;color:var(--yellow)}.bad{background:#40252b;color:#ff8585}.years{overflow:auto;margin:12px 0}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:15px}
+@media(min-width:720px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+<header><div class="wrap"><h1>UNIVERATIO</h1><p>UNIVERSAL FINANCIAL STATEMENT ANALYZER · MULTI-YEAR MVP 3.0</p></div></header>
+<div class="wrap">
+<nav>
+<button class="tab active" data-tab="upload">1. Upload</button><button class="tab" data-tab="data">2. Verify data</button>
+<button class="tab" data-tab="analysis">3. Analysis</button><button class="tab" data-tab="report">4. Report</button>
+</nav>
+<main>
+<section id="upload" class="pane">
+<div class="card"><h2>Upload financial statements</h2>
+<p class="muted">Upload annual reports or statement extracts. PDF extraction uses page coordinates and reporting-period headers instead of treating every number on a line as a financial value.</p>
+<div class="drop"><b>Choose PDF, Excel or CSV files</b><br><span class="small">Multiple files supported · PDF, XLSX, XLS, CSV</span><br><input id="files" type="file" multiple accept=".pdf,.xlsx,.xls,.csv"></div>
+<div class="row" style="margin-top:12px"><button id="extractBtn">Extract multi-year data</button><button class="secondary" id="demoBtn">Load multi-year demo</button></div>
+<p id="status" class="small" aria-live="polite">No files processed yet.</p>
+<div class="note">Files are processed locally in your browser. Always verify extracted figures against the original statement. Scanned PDFs need OCR and may require manual entry.</div>
+</div>
+<div class="card"><h2>Extraction approach</h2><ul class="muted">
+<li>Separates Balance Sheet, Profit and Loss, and Cash Flow statement pages.</li>
+<li>Uses the horizontal positions of year headings to map values to reporting periods.</li>
+<li>Ignores note-reference numbers that do not align with financial columns.</li>
+<li>Keeps quarterly and annual columns separate when the headings can be identified.</li>
+<li>Shows the source filename and PDF page for extracted values.</li></ul>
+</div>
+</section>
+<section id="data" class="pane hidden"><div class="card"><h2>Verify extracted financial data</h2>
+<p class="muted">Correct values directly in the grid. Keep currency and scale consistent across years.</p>
+<div class="row"><div><label>Company name</label><input id="company" placeholder="Company name"></div><div><label>Currency / unit</label><input id="currency" value="INR (₹) · as presented in statement"></div></div>
+<div class="row"><div><label>Add financial period</label><input id="newYear" placeholder="e.g. FY 2025"></div><button id="addYear" class="secondary">Add period</button><button id="calculateBtn">Calculate all years</button></div>
+<div class="years" id="yearBadges"></div><div class="tablewrap"><table><thead id="dataHead"></thead><tbody id="dataRows"></tbody></table></div>
+<p class="small">Values with an extraction source are traceable to a file and page. Ratios requiring opening balances remain unavailable when those balances are missing.</p>
+</div></section>
+<section id="analysis" class="pane hidden">
+<div class="card"><h2>Financial overview</h2><p id="summaryLine" class="muted">Upload data or load the demo.</p><div class="stats" id="stats"></div></div>
+<div class="card"><h2>Year-wise ratio analysis</h2><p class="small muted">Each period is calculated independently. Quarter periods are not combined with annual periods.</p>
+<div class="years" id="analysisYears"></div><div id="ratios"></div></div>
+<div class="card"><h2>Year-on-year comparison</h2><div class="tablewrap" id="comparison"></div></div>
+<div class="card"><h2>Data quality checks</h2><div id="checks" class="muted">No checks run yet.</div></div>
+</section>
+<section id="report" class="pane hidden"><div class="card"><h2>Export analysis</h2>
+<p class="muted">Export verified inputs and calculated ratios. The HTML report can be printed or saved as PDF.</p>
+<div class="row"><button id="htmlReport">Download report (HTML)</button><button class="secondary" id="csvReport">Download data (CSV)</button></div></div>
+<div class="card"><h2>Important limitations</h2><ul class="muted">
+<li>Market ratios require market price and per-share data for the relevant date.</li><li>Banking ratios require bank-specific disclosures.</li>
+<li>DSCR requires debt-service information.</li><li>Standalone and consolidated statements must not be mixed.</li>
+<li>This tool is analytical assistance, not an audit or investment recommendation.</li></ul></div></section>
+</main><footer>UNIVERATIO · Browser-based financial analysis · Verify source statements before relying on outputs</footer>
+</div>
+<script>
+'use strict';
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const fields=[
+['cash','Cash and cash equivalents',['cash and cash equivalents','cash equivalents','cash and bank balances','cash and bank','bank balance']],
+['marketable_securities','Short-term investments',['current investments','short term investments','short-term investments','marketable securities']],
+['receivables','Trade receivables',['trade receivables','accounts receivable','sundry debtors','trade and other receivables','debtors']],
+['inventory','Inventory',['inventories','inventory','stock in trade','closing stock']],
+['other_current_assets','Other current assets',['other current assets','short term loans and advances','short-term loans and advances','prepaid expenses']],
+['current_assets','Total current assets',['total current assets','current assets']],
+['ppe','Property, plant and equipment',['property plant and equipment','property, plant & equipment','tangible assets','fixed assets','net block']],
+['total_assets','Total assets',['total assets','total assets']],
+['current_liabilities','Total current liabilities',['total current liabilities','current liabilities']],
+['short_term_debt','Short-term borrowings',['short term borrowings','short-term borrowings','current borrowings','short-term debt']],
+['long_term_debt','Long-term borrowings',['long term borrowings','long-term borrowings','non current borrowings','long-term debt']],
+['total_debt','Total interest-bearing debt',['total borrowings','total debt','borrowings','interest bearing debt']],
+['total_liabilities','Total liabilities',['total liabilities','liabilities total']],
+['equity','Total shareholders equity',['total equity','total shareholders equity','shareholders equity','shareholders funds','total equity attributable','net worth','owners equity']],
+['revenue','Revenue',['income from software services and products','revenue from operations','total revenue','revenue','net sales','sales turnover','turnover']],
+['cogs','Cost of goods sold',['cost of goods sold','cost of revenue','cost of sales','materials consumed']],
+['gross_profit','Gross profit',['gross profit']],
+['operating_profit','Operating profit / EBIT',['operating profit','ebit','profit from operations']],
+['ebitda','EBITDA',['ebitda']],
+['interest_expense','Interest expense',['finance costs','interest expense','interest cost']],
+['net_profit','Profit after tax',['profit for the period','profit for the year','profit for period','net profit after tax','profit after tax','pat','net income','net profit']],
+['profit_before_tax','Profit before tax',['profit before tax','pbt']],
+['tax_expense','Income tax expense',['tax expense','income tax']],
+['operating_cash_flow','Net cash from operating activities',['net cash generated by operating activities','net cash from operating activities','cash flow from operating activities','operating cash flow']],
+['capex','Capital expenditure',['purchase of property plant and equipment','purchase of fixed assets','capital expenditure']],
+['opening_inventory','Opening inventory',['opening inventory','beginning inventory']],
+['opening_receivables','Opening receivables',['opening receivables','beginning receivables']],
+['opening_assets','Opening total assets',['opening total assets','beginning total assets']],
+['opening_equity','Opening equity',['opening equity','beginning equity']],
+['shares','Weighted average shares',['weighted average shares','number of shares','shares outstanding']],
+['eps','Earnings per share',['earnings per share','basic eps']],
+['market_price','Market price per share',['market price per share','share price']],
+['dividend_per_share','Dividend per share',['dividend per share','dps']],
+['debt_service','Total debt service',['debt service','principal repayment and interest']],
+['deposits','Total deposits',['total deposits']],
+['advances','Total advances / loans',['total advances','gross advances','loans and advances']],
+['gross_npa','Gross NPA',['gross npa','gross non performing assets']],
+['net_npa','Net NPA',['net npa','net non performing assets']],
+['risk_weighted_assets','Risk-weighted assets',['risk weighted assets','risk-weighted assets']],
+['capital_funds','Regulatory capital',['regulatory capital','tier 1 plus tier 2 capital']]
+];
+const S={years:[],values:{},sources:{},raw:[],results:{},active:null,company:''};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s??'').toLowerCase().normalize('NFKC').replace(/[₹$€£,]/g,'').replace(/[‐‑‒–—]/g,'-').replace(/\s+/g,' ').trim();
+const fmt=n=>Number.isFinite(n)?new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(n):'—';
+function status(t){$('status').textContent=t}
+function cleanNum(s){
+ let t=String(s??'').trim();if(!t||/^(?:-|—|–|n\.?a\.?|nil)$/i.test(t))return NaN;
+ const neg=/^\s*\(.*\)\s*$/.test(t);t=t.replace(/[₹$€£,\s]/g,'').replace(/[()]/g,'');
+ const m=t.match(/^-?\d+(?:\.\d+)?$/);if(!m)return NaN;let n=Number(t);return neg?-Math.abs(n):n;
+}
+function yearLabel(y){return 'FY '+y}
+function ensure(y){if(!S.years.includes(y)){S.years.push(y);S.years.sort((a,b)=>periodSort(a,b));S.values[y]={};S.sources[y]={}}}
+function periodSort(a,b){const ya=Number((a.match(/20\d{2}/)||['0'])[0]),yb=Number((b.match(/20\d{2}/)||['0'])[0]);return ya-yb||a.localeCompare(b)}
+function matchField(label){
+ const n=norm(label);let best=null,bestLen=0;
+ for(const f of fields)for(const alias of f[2]){const a=norm(alias);if(n===a)return f[0];if(a.length>bestLen&&(n.startsWith(a)||n.includes(a))){best=f[0];bestLen=a.length}}
+ return best;
+}
+function put(k,y,v,src){if(!k||!y||!Number.isFinite(v))return;ensure(y);if(S.values[y][k]===undefined){S.values[y][k]=v;S.sources[y][k]=src}}
+function parsePeriodHeader(text){
+ const s=String(text).replace(/\s+/g,' ');
+ let m=s.match(/quarter\s+ended.*?(?:march|december|june|september)\s+(\d{4})/i);
+ if(m)return 'QTR '+m[1];
+ m=s.match(/three\s+months\s+ended.*?(\d{4})/i);if(m)return 'QTR '+m[1];
+ m=s.match(/year\s+ended.*?(?:march|december|june|september)\s+(\d{4})/i);if(m)return 'FY '+m[1];
+ m=s.match(/(?:FY\s*)?(20\d{2})\s*[-/]\s*(\d{2,4})/i);if(m)return 'FY '+m[1]+'-'+(m[2].length===2?'20'+m[2]:m[2]);
+ m=s.match(/\b(20\d{2})\b/);if(m)return 'FY '+m[1];
+ return null;
+}
+function groupPdfRows(items){
+ const rows=[];
+ for(const it of items.filter(x=>String(x.str||'').trim()).sort((a,b)=>b.y-a.y||a.x-b.x)){
+  let row=rows.find(r=>Math.abs(r.y-it.y)<=2.5);
+  if(!row){row={y:it.y,items:[]};rows.push(row)}
+  row.items.push(it);
+ }
+ return rows.sort((a,b)=>b.y-a.y).map(r=>({y:r.y,items:r.items.sort((a,b)=>a.x-b.x)}));
+}
+function textOf(row){return row.items.map(x=>x.str).join(' ').replace(/\s+/g,' ').trim()}
+function findStatementType(pageText){
+ const t=norm(pageText);
+ if(/balance sheet/.test(t))return 'BS';
+ if(/statement of profit and loss|profit and loss account/.test(t))return 'PL';
+ if(/cash flow statement/.test(t))return 'CF';
+ return null;
+}
+function extractYearColumns(rows){
+ // Find year/date headings and their horizontal positions. Repeated year labels are retained.
+ const found=[];
+ for(let i=0;i<rows.length;i++){
+  const line=textOf(rows[i]);
+  const rowHasDate=/quarter ended|year ended|financial year|march|december|june|september/i.test(line);
+  for(const it of rows[i].items){
+   const raw=String(it.str).trim();
+   let m=raw.match(/^(20\d{2})$/);
+   if(m){
+    let context=rows.slice(Math.max(0,i-3),Math.min(rows.length,i+2)).map(textOf).join(' ');
+    let period=parsePeriodHeader(context)||('FY '+m[1]);
+    // On statement tables, the year token's own x coordinate is the best column anchor.
+    found.push({x:it.x,period,year:m[1],context,row:i,explicit:rowHasDate});
+   }
+  }
+ }
+ // Remove duplicate header sightings at nearly identical x positions, preferring richer period context.
+ const cols=[];
+ for(const c of found){
+  const old=cols.find(z=>Math.abs(z.x-c.x)<9);
+  if(!old)cols.push(c);else if(c.explicit&&!old.explicit)Object.assign(old,c);
+ }
+ cols.sort((a,b)=>a.x-b.x);
+ // Profit and loss statements often have four columns: Q current, Q prior, FY current, FY prior.
+ if(cols.length>=4){
+  const years=cols.map(c=>c.year);
+  const unique=[...new Set(years)];
+  if(unique.length===2){
+   cols.forEach((c,i)=>{c.period=(i<2?'QTR ':'FY ')+c.year});
+  }
+ }
+ return cols;
+}
+function numericItem(it){
+ const s=String(it.str||'').trim().replace(/\s/g,'');
+ if(!/^\(?-?[\d,]+(?:\.\d+)?\)?$/.test(s))return NaN;
+ return cleanNum(s);
+}
+function statementRows(rows,cols,type,filename,pageNo){
+ if(!cols.length)return;
+ for(let ri=0;ri<rows.length;ri++){
+  const row=rows[ri],labelItems=[],nums=[];
+  for(const it of row.items){
+   const v=numericItem(it);
+   if(Number.isFinite(v))nums.push({x:it.x,v,text:it.str});
+   else labelItems.push(it);
+  }
+  if(!nums.length)continue;
+  // Label is text to the left of the first actual financial column; note numbers are excluded by x alignment.
+  const firstCol=cols[0].x;
+  const label=labelItems.filter(z=>z.x<firstCol-8).map(z=>z.str).join(' ').replace(/\s+/g,' ').trim();
+  const key=matchField(label);
+  if(!key)continue;
+  const used=new Set();
+  for(const c of cols){
+   let candidates=nums.filter(n=>!used.has(n)&&Math.abs(n.x-c.x)<42);
+   if(!candidates.length)continue;
+   candidates.sort((a,b)=>Math.abs(a.x-c.x)-Math.abs(b.x-c.x));
+   const chosen=candidates[0];used.add(chosen);
+   // The first annual/quarterly column is kept as its own period; do not collapse quarters into FY.
+   const period=c.period||('FY '+c.year);
+   put(key,period,chosen.v,`${filename} · PDF page ${pageNo} · ${type} · ${label}`);
+  }
+ }
+}
+async function readPDF(file){
+ if(!window.pdfjsLib)throw new Error('PDF.js did not load. Check your internet connection and retry.');
+ const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+ let extracted=0;
+ for(let p=1;p<=pdf.numPages;p++){
+  status(`Reading ${file.name}: page ${p} of ${pdf.numPages}`);
+  const page=await pdf.getPage(p),content=await page.getTextContent();
+  const items=content.items.filter(x=>x.str&&x.str.trim()).map(x=>({str:x.str.trim(),x:x.transform[4],y:x.transform[5]}));
+  if(items.length<8)continue;
+  const rows=groupPdfRows(items),pageText=rows.map(textOf).join('\n'),type=findStatementType(pageText);
+  if(!type)continue;
+  const cols=extractYearColumns(rows);
+  if(!cols.length)continue;
+  const before=Object.values(S.values).reduce((n,o)=>n+Object.keys(o).length,0);
+  statementRows(rows,cols,type,file.name,p);
+  const after=Object.values(S.values).reduce((n,o)=>n+Object.keys(o).length,0);extracted+=after-before;
+  S.raw.push({src:file.name,page:p,type,periods:cols.map(c=>c.period),preview:pageText.slice(0,1200)});
+ }
+ return {pages:pdf.numPages,extracted};
+}
+function parseGrid(rows,filename,sheetName){
+ if(!rows.length)return 0;
+ const headerRows=rows.slice(0,Math.min(12,rows.length));
+ let headerIndex=-1,periodCols=[];
+ for(let i=0;i<headerRows.length;i++){
+  const found=[];
+  headerRows[i].forEach((cell,j)=>{const p=parsePeriodHeader(String(cell));if(p)found.push({j,p})});
+  if(found.length>periodCols.length){periodCols=found;headerIndex=i}
+ }
+ // If year headings span a merged/adjacent header row, combine nearby header rows.
+ if(periodCols.length<2){
+  for(let i=0;i<headerRows.length;i++){
+   const joined=headerRows.slice(i,Math.min(i+3,headerRows.length)).map(r=>r.join(' ')).join(' ');
+   const matches=[...joined.matchAll(/\b(20\d{2})\b/g)];
+   if(matches.length>=2){periodCols=[];const indices=[];for(let j=0;j<(rows[i]||[]).length;j++){const colText=headerRows.slice(i,Math.min(i+3,headerRows.length)).map(r=>r[j]??'').join(' ');const m=colText.match(/\b(20\d{2})\b/);if(m)periodCols.push({j,p:'FY '+m[1]})}headerIndex=i;break}
+  }
+ }
+ if(!periodCols.length)return 0;
+ let count=0;
+ for(let i=headerIndex+1;i<rows.length;i++){
+  const row=rows[i],label=String(row[0]??'').trim(),key=matchField(label);if(!key)continue;
+  for(const c of periodCols){const v=cleanNum(row[c.j]);if(Number.isFinite(v)){put(key,c.p,v,`${filename} · ${sheetName} · row ${i+1} · ${label}`);count++}}
+ }
+ return count;
+}
+async function readSheet(file){
+ const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:false});let count=0;
+ for(const name of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:''});count+=parseGrid(rows,file.name,name)}
+ return count;
+}
+async function readCSV(file){
+ const text=await file.text(),rows=text.split(/\r?\n/).filter(Boolean).map(line=>line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(x=>x.replace(/^"|"$/g,'').replace(/""/g,'"')));
+ return parseGrid(rows,file.name,'CSV');
+}
+async function processFiles(){
+ const files=[...$('files').files];if(!files.length){status('Choose at least one file first.');return}
+ S.years=[];S.values={};S.sources={};S.raw=[];let successes=0,errors=[];
+ for(let i=0;i<files.length;i++){
+  const f=files[i],ext=f.name.split('.').pop().toLowerCase();
+  try{
+   status(`Processing ${i+1}/${files.length}: ${f.name}`);
+   if(ext==='pdf'){const r=await readPDF(f);successes+=r.extracted}
+   else if(ext==='csv')successes+=await readCSV(f);
+   else if(ext==='xlsx'||ext==='xls')successes+=await readSheet(f);
+   else errors.push(`${f.name}: unsupported file type`);
+  }catch(e){console.error(e);errors.push(`${f.name}: ${e.message}`)}
+ }
+ if(!S.years.length){status('No financial periods were detected. This may be a scanned PDF or a statement layout that needs manual entry.');ensure('Unspecified period')}
+ S.active=S.years[S.years.length-1];renderData();
+ status(`Finished. ${successes} values extracted across ${S.years.length} period(s). ${errors.length?errors.join(' | '):'Review every value before calculating.'}`);
+ tab('data');
+}
+function renderData(){
+ $('dataHead').innerHTML='<tr><th>Financial item</th>'+S.years.map(y=>`<th>${esc(y)}</th>`).join('')+'</tr>';
+ $('dataRows').innerHTML=fields.map(f=>`<tr><td>${esc(f[1])}<div class="small">${f[0]}</div></td>`+S.years.map(y=>{const v=S.values[y][f[0]];const src=S.sources[y][f[0]];return `<td><input type="number" step="any" data-y="${esc(y)}" data-k="${f[0]}" placeholder="Not found" value="${v??''}" title="${esc(src||'No source recorded')}"><div class="small">${src?esc(src):''}</div></td>`}).join('')+'</tr>').join('');
+ $('dataRows').querySelectorAll('input').forEach(input=>input.addEventListener('change',()=>{const y=input.dataset.y,k=input.dataset.k;if(input.value.trim()===''){delete S.values[y][k];delete S.sources[y][k]}else{S.values[y][k]=Number(input.value);S.sources[y][k]='Manual correction'}}));
+ $('yearBadges').innerHTML=S.years.map(y=>`<span class="pill">${esc(y)}</span>`).join('');
+}
+function get(y,k){const v=S.values[y]?.[k];return Number.isFinite(v)?v:null}
+function sum(y,...ks){const a=ks.map(k=>get(y,k));return a.every(v=>v!==null)?a.reduce((x,z)=>x+z,0):null}
+function div(a,b){return a!==null&&b!==null&&b!==0?a/b:null}
+function avg(a,b){return a!==null&&b!==null?(a+b)/2:null}
+function calc(y,i){
+ const prev=S.years[i-1],ca=get(y,'current_assets'),cl=get(y,'current_liabilities');
+ const debt=get(y,'total_debt')??sum(y,'short_term_debt','long_term_debt'),eq=get(y,'equity'),assets=get(y,'total_assets');
+ const rev=get(y,'revenue'),cogs=get(y,'cogs'),gp=get(y,'gross_profit')??(rev!==null&&cogs!==null?rev-cogs:null);
+ const ebit=get(y,'operating_profit'),ebitda=get(y,'ebitda'),interest=get(y,'interest_expense'),np=get(y,'net_profit');
+ const ocf=get(y,'operating_cash_flow'),inv=get(y,'inventory'),rec=get(y,'receivables');
+ const aa=avg(prev?get(prev,'total_assets'):get(y,'opening_assets'),assets);
+ const ae=avg(prev?get(prev,'equity'):get(y,'opening_equity'),eq);
+ const ai=avg(prev?get(prev,'inventory'):get(y,'opening_inventory'),inv);
+ const ar=avg(prev?get(prev,'receivables'):get(y,'opening_receivables'),rec);
+ const quick=ca!==null&&inv!==null?ca-inv:null;
+ const r=[];const add=(cat,name,val,formula,unit='x',note='')=>r.push({cat,name,val,formula,unit,note});
+ add('Liquidity','Current ratio',div(ca,cl),'Current assets ÷ current liabilities');
+ add('Liquidity','Quick ratio',div(quick,cl),'(Current assets − inventory) ÷ current liabilities');
+ add('Liquidity','Cash ratio',div(sum(y,'cash','marketable_securities'),cl),'(Cash + short-term investments) ÷ current liabilities');
+ add('Solvency','Debt-to-equity',div(debt,eq),'Interest-bearing debt ÷ equity');
+ add('Solvency','Debt ratio',div(debt,assets),'Interest-bearing debt ÷ total assets','%');
+ add('Solvency','Equity ratio',div(eq,assets),'Equity ÷ total assets','%');
+ add('Solvency','Interest coverage',div(ebit,interest),'EBIT ÷ interest expense');
+ add('Profitability','Gross profit margin',div(gp,rev),'Gross profit ÷ revenue','%');
+ add('Profitability','Operating profit margin',div(ebit,rev),'EBIT ÷ revenue','%');
+ add('Profitability','EBITDA margin',div(ebitda,rev),'EBITDA ÷ revenue','%');
+ add('Profitability','Net profit margin',div(np,rev),'Net profit ÷ revenue','%');
+ add('Profitability','Return on assets (ROA)',div(np,aa),'Net profit ÷ average total assets','%',aa===null?'Requires opening and closing total assets.':'');
+ add('Profitability','Return on equity (ROE)',div(np,ae),'Net profit ÷ average equity','%',ae===null?'Requires opening and closing equity.':'');
+ add('Efficiency','Total asset turnover',div(rev,aa),'Revenue ÷ average total assets','x',aa===null?'Requires opening and closing total assets.':'');
+ add('Efficiency','Inventory turnover',div(cogs,ai),'COGS ÷ average inventory','x',ai===null?'Requires opening and closing inventory.':'');
+ add('Efficiency','Receivables turnover',div(rev,ar),'Revenue ÷ average receivables','x',ar===null?'Requires opening and closing receivables.':'');
+ add('Cash flow','Operating cash flow / net profit',div(ocf,np),'Operating cash flow ÷ net profit');
+ add('Cash flow','Operating cash flow margin',div(ocf,rev),'Operating cash flow ÷ revenue','%');
+ add('Market','Price-to-earnings (P/E)',div(get(y,'market_price'),get(y,'eps')),'Market price per share ÷ EPS');
+ add('Market','Dividend yield',div(get(y,'dividend_per_share'),get(y,'market_price')),'Dividend per share ÷ market price','%');
+ add('Coverage','Debt service coverage (DSCR)',div(ocf,get(y,'debt_service')),'Operating cash flow ÷ debt service');
+ add('Banking','Gross NPA ratio',div(get(y,'gross_npa'),get(y,'advances')),'Gross NPA ÷ advances','%');
+ add('Banking','Net NPA ratio',div(get(y,'net_npa'),get(y,'advances')),'Net NPA ÷ advances','%');
+ add('Banking','Capital adequacy proxy',div(get(y,'capital_funds'),get(y,'risk_weighted_assets')),'Regulatory capital ÷ risk-weighted assets','%');
+ return r;
+}
+function displayValue(r){if(r.val===null||!Number.isFinite(r.val))return 'Not available';return fmt(r.unit==='%'?r.val*100:r.val)+(r.unit==='%'?'%':r.unit==='x'?'x':'')}
+function renderAnalysis(){
+ if(!S.years.length){$('summaryLine').textContent='No data available.';return}
+ const all=S.years.map((y,i)=>({y,ratios:calc(y,i)}));S.results=Object.fromEntries(all.map(x=>[x.y,x.ratios]));
+ const latest=S.years[S.years.length-1],v=S.values[latest];
+ $('summaryLine').textContent=`${$('company').value||'Company not specified'} · ${S.years.length} reporting period(s) · latest period ${latest}`;
+ const cards=[['Revenue',get(latest,'revenue')],['Profit after tax',get(latest,'net_profit')],['Total assets',get(latest,'total_assets')],['Operating cash flow',get(latest,'operating_cash_flow')]];
+ $('stats').innerHTML=cards.map(([n,x])=>`<div class="stat"><span>${n}</span><strong>${x===null?'—':fmt(x)}</strong></div>`).join('');
+ if(!S.active||!S.years.includes(S.active))S.active=latest;
+ $('analysisYears').innerHTML=S.years.map(y=>`<button class="yearbtn ${S.active===y?'active':''}" data-year="${esc(y)}">${esc(y)}</button>`).join('');
+ $('analysisYears').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.active=b.dataset.year;renderAnalysis()});
+ const rr=S.results[S.active]||[],groups=[...new Set(rr.map(x=>x.cat))];
+ $('ratios').innerHTML=groups.map(g=>`<div class="ratio-group"><h3>${g}</h3>${rr.filter(x=>x.cat===g).map(x=>`<div class="ratio"><div>${x.name}<small>${x.formula}${x.note?' · '+x.note:''}</small></div><b>${displayValue(x)}</b></div>`).join('')}</div>`).join('');
+ const metrics=['revenue','net_profit','total_assets','equity','operating_cash_flow'];
+ $('comparison').innerHTML='<table><thead><tr><th>Metric</th>'+S.years.map(y=>`<th>${esc(y)}</th>`).join('')+'</tr></thead><tbody>'+metrics.map(k=>`<tr><td>${fields.find(f=>f[0]===k)?.[1]||k}</td>`+S.years.map(y=>`<td>${get(y,k)===null?'—':fmt(get(y,k))}</td>`).join('')+'</tr>').join('')+'</tbody></table>';
+ const checks=[];
+ for(const y of S.years){
+  const a=get(y,'total_assets'),e=get(y,'equity'),l=get(y,'total_liabilities');
+  if(a!==null&&e!==null&&l!==null){const diff=Math.abs(a-e-l);checks.push(`${y}: ${diff<Math.max(1,a*.005)?'Balance sheet equation appears consistent.':'Check balance sheet: assets do not equal equity plus liabilities.'}`)}
+  else checks.push(`${y}: Balance-sheet equation not checked; total assets, equity or liabilities are missing.`);
+  if(get(y,'revenue')!==null&&get(y,'net_profit')!==null&&get(y,'net_profit')>get(y,'revenue'))checks.push(`${y}: Net profit exceeds revenue. Check the source values and units.`);
+ }
+ $('checks').innerHTML=checks.map(x=>`<p>${esc(x)}</p>`).join('');
+}
+function tab(id){document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('hidden',p.id!==id));document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id))}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.tab==='analysis')renderAnalysis();tab(b.dataset.tab)}));
+$('extractBtn').onclick=processFiles;
+$('addYear').onclick=()=>{const y=$('newYear').value.trim();if(!y)return;ensure(y);S.active=y;$('newYear').value='';renderData()};
+$('calculateBtn').onclick=()=>{renderAnalysis();tab('analysis')};
+$('demoBtn').onclick=()=>{
+ S.years=[];S.values={};S.sources={};S.raw=[];
+ const demo={
+ 'FY 2022':{cash:1200,marketable_securities:300,receivables:900,inventory:700,current_assets:3300,current_liabilities:2100,total_assets:8000,total_debt:1800,equity:4200,revenue:9500,cogs:5700,gross_profit:3800,operating_profit:1500,ebitda:1800,interest_expense:180,net_profit:950,operating_cash_flow:1250,opening_assets:7600,opening_equity:3900,opening_inventory:650,opening_receivables:850},
+ 'FY 2023':{cash:1450,marketable_securities:350,receivables:1050,inventory:760,current_assets:3700,current_liabilities:2200,total_assets:8800,total_debt:1700,equity:4900,revenue:10800,cogs:6300,gross_profit:4500,operating_profit:1850,ebitda:2150,interest_expense:160,net_profit:1210,operating_cash_flow:1490,opening_assets:8000,opening_equity:4200,opening_inventory:700,opening_receivables:900}
+ };
+ for(const [y,obj] of Object.entries(demo)){ensure(y);S.values[y]={...obj};S.sources[y]={};Object.keys(obj).forEach(k=>S.sources[y][k]='Illustrative demo data')}
+ $('company').value='Illustrative Demo Company';S.active=S.years[S.years.length-1];renderData();status('Demo loaded. These are fictional figures, not real company data.');tab('data');
+};
+$('htmlReport').onclick=()=>{
+ renderAnalysis();
+ const body=S.years.map((y,i)=>`<h2>${esc(y)}</h2><table><tr><th>Metric</th><th>Value</th></tr>${fields.filter(f=>get(y,f[0])!==null).map(f=>`<tr><td>${esc(f[1])}</td><td>${fmt(get(y,f[0]))}</td></tr>`).join('')}</table><h3>Ratios</h3><table><tr><th>Ratio</th><th>Result</th><th>Formula</th></tr>${calc(y,i).map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(displayValue(r))}</td><td>${esc(r.formula)}</td></tr>`).join('')}</table>`).join('');
+ download(`${$('company').value||'UNIVERATIO'}-report.html`,`<!doctype html><html><head><meta charset="utf-8"><title>UNIVERATIO report</title><style>body{font:14px Arial;margin:30px;color:#222}table{border-collapse:collapse;width:100%;margin-bottom:25px}td,th{border:1px solid #ccc;padding:7px;text-align:left}h2{margin-top:35px}</style></head><body><h1>UNIVERATIO Financial Analysis</h1><p>${esc($('company').value)} · ${esc($('currency').value)}</p>${body}<p>Generated locally. Verify against original financial statements.</p></body></html>`,'text/html');
+};
+$('csvReport').onclick=()=>{
+ const rows=[['Period','Financial item','Value','Source']];
+ for(const y of S.years)for(const f of fields){const v=get(y,f[0]);if(v!==null)rows.push([y,f[1],v,S.sources[y][f[0]]||''])}
+ const csv=rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\n');download('UNIVERATIO-data.csv',csv,'text/csv');
+};
+function download(name,content,type){const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)}
+</script>
+</body></html>
