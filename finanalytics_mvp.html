@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>FINANALYTICS | Universal Financial Statement Analyzer</title>
+<style>
+:root{--bg:#0b1220;--panel:#121d2e;--panel2:#18263a;--line:#293950;--text:#edf3fb;--muted:#9aabc0;--accent:#69d2b1;--blue:#79aefc;--red:#ff8585;--yellow:#f2ca75}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:22px 16px 18px;background:linear-gradient(135deg,#13243a,#101827);border-bottom:1px solid var(--line)}
+.wrap{max-width:1100px;margin:auto;padding:0 14px}h1{font-size:25px;letter-spacing:1px;margin:0}header p{color:var(--muted);margin:4px 0 0;font-size:13px}
+nav{display:flex;gap:8px;overflow:auto;padding:12px 0}.tab{white-space:nowrap;border:1px solid var(--line);background:var(--panel);color:var(--muted);padding:9px 13px;border-radius:10px}.tab.active{background:#1d3b43;color:var(--accent);border-color:#347968}
+main{padding:14px 0 45px}.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:16px;margin:0 0 14px}.card h2{font-size:17px;margin:0 0 10px}.muted{color:var(--muted)}.small{font-size:12px;color:var(--muted)}
+.drop{border:1.5px dashed #48627f;border-radius:13px;padding:24px 14px;text-align:center;background:#101b2b}.drop input{max-width:100%;margin-top:12px}
+button,.btn{border:0;border-radius:10px;background:var(--accent);color:#092018;font-weight:700;padding:11px 14px;cursor:pointer}button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.row button{flex:0 0 auto}
+input,select{background:#0d1726;border:1px solid var(--line);border-radius:9px;color:var(--text);padding:10px;width:100%;min-width:0}
+label{display:block;color:var(--muted);font-size:12px;margin:9px 0 4px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.stat{background:var(--panel2);padding:12px;border-radius:11px}.stat strong{display:block;font-size:21px;color:var(--accent)}.stat span{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:middle}th{color:var(--muted);font-weight:600}td input{padding:7px;font-size:13px}
+.pill{display:inline-block;border-radius:20px;padding:3px 8px;font-size:11px;background:#203b36;color:var(--accent)}.warn{background:#3b3020;color:var(--yellow)}.bad{background:#40252b;color:var(--red)}
+.hidden{display:none!important}.ratio-group{margin-top:16px}.ratio-group h3{font-size:14px;color:var(--blue);margin:0 0 6px}.ratio{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.ratio b{font-variant-numeric:tabular-nums}.ratio small{display:block;color:var(--muted);font-size:11px}
+.note{border-left:3px solid var(--yellow);padding:9px 11px;background:#292719;color:#e7d7a8;font-size:12px;border-radius:5px}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:15px}
+@media(min-width:720px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}}
+</style>
+<!-- Free browser libraries loaded from public CDNs. Internet is required for these libraries. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<header><div class="wrap"><h1>FINANALYTICS</h1><p>UNIVERSAL FINANCIAL STATEMENT ANALYZER · MVP 1.0</p></div></header>
+<div class="wrap">
+<nav>
+<button class="tab active" data-tab="upload">1. Upload</button>
+<button class="tab" data-tab="data">2. Verify data</button>
+<button class="tab" data-tab="analysis">3. Analysis</button>
+<button class="tab" data-tab="report">4. Report</button>
+</nav>
+<main>
+<section id="upload" class="pane">
+<div class="card">
+<h2>Upload financial statements</h2>
+<p class="muted">Upload a balance sheet, P&L, cash flow statement, annual report extract, or multiple files. The analyzer will try to identify statement line items.</p>
+<div class="drop"><b>Choose PDF, Excel or CSV files</b><br><span class="small">Multiple files supported · PDF, XLSX, XLS, CSV</span><br><input id="files" type="file" multiple accept=".pdf,.xlsx,.xls,.csv"></div>
+<div class="row" style="margin-top:12px"><button id="extractBtn">Extract financial data</button><button class="secondary" id="demoBtn">Load demo data</button></div>
+<p id="status" class="small" aria-live="polite">No files processed yet.</p>
+<div class="note">Privacy note: file parsing happens in your browser. This page does not upload statements to a server. External libraries load from public CDNs; extracted data stays in this browser session unless you export it.</div>
+</div>
+<div class="card"><h2>What this MVP can read</h2><ul class="muted"><li>Text-based PDF statements</li><li>Excel worksheets and CSV tables</li><li>Scanned PDF pages using browser OCR (best effort)</li><li>Common labels such as revenue, inventory, receivables, assets, liabilities and profit</li></ul><p class="small">Automatic mapping is a starting point, not an accounting audit. Check the extracted values before proceeding.</p></div>
+</section>
+<section id="data" class="pane hidden">
+<div class="card"><h2>Verify extracted financial data</h2><p class="muted">Correct labels or values before calculating. Enter amounts in the same currency and units as the uploaded statements.</p>
+<div class="row"><div><label>Company name</label><input id="company" placeholder="Company name"></div><div><label>Financial year / period</label><input id="period" placeholder="e.g. FY 2025"></div></div>
+<label>Currency / unit</label><input id="currency" value="INR (₹) · as presented in statement">
+<div style="overflow-x:auto"><table><thead><tr><th>Financial item</th><th>Extracted / corrected value</th><th>Source</th></tr></thead><tbody id="dataRows"></tbody></table></div>
+<div class="row" style="margin-top:12px"><button id="addRow" class="secondary">Add financial item</button><button id="calculateBtn">Calculate available ratios</button></div>
+<p class="small">Blank values are treated as unavailable, not zero. Use zero only when the statement explicitly reports zero.</p>
+</div>
+</section>
+<section id="analysis" class="pane hidden">
+<div class="card"><h2>Financial overview</h2><p id="summaryLine" class="muted">Upload and verify financial data to calculate ratios.</p><div class="stats" id="stats"></div></div>
+<div class="card"><h2>Ratio analysis</h2><div class="row"><label style="flex:2">Filter category<select id="categoryFilter"><option value="all">All categories</option></select></label><label style="flex:1">Display<select id="displayFilter"><option value="all">All results</option><option value="available">Calculated only</option><option value="missing">Missing inputs</option></select></label></div><div id="ratios"></div></div>
+<div class="card"><h2>Data quality checks</h2><div id="checks" class="muted">No checks run yet.</div></div>
+</section>
+<section id="report" class="pane hidden">
+<div class="card"><h2>Export analysis</h2><p class="muted">Download a self-contained HTML report or export your verified input data as CSV. Use your browser's Print option to save the report as PDF.</p><div class="row"><button id="htmlReport">Download report (HTML)</button><button class="secondary" id="csvReport">Download data (CSV)</button></div></div>
+<div class="card"><h2>Important limitations</h2><ul class="muted"><li>Market ratios such as P/E require market price and EPS; these are not derivable from financial statements alone.</li><li>Banking ratios such as CASA, NPA, CRAR/CAR, net interest margin and credit-deposit ratio require banking-specific disclosures.</li><li>DSCR requires debt-service information. Dividend yield requires dividend per share and market price.</li><li>Benchmarking requires a comparable industry, period and reliable external data source; this MVP does not invent benchmarks.</li><li>Accounting definitions vary. Review formulas and classification choices before using results for lending or investment decisions.</li></ul></div>
+</section>
+</main>
+<footer>FINANALYTICS MVP · Browser-side processing · Verify source statements before relying on outputs</footer>
+</div>
+<script>
+if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const fields=[
+['cash','Cash and cash equivalents',['cash and cash equivalents','cash equivalents','cash & cash','cash and bank','bank balance','cash balance']],
+['marketable_securities','Short-term investments / marketable securities',['marketable securities','short term investments','short-term investments','temporary investments']],
+['receivables','Trade receivables',['trade receivables','accounts receivable','sundry debtors','debtors','trade debtors']],
+['inventory','Inventory',['inventory','inventories','stock in trade','closing stock']],
+['other_current_assets','Other current assets',['other current assets','prepaid expenses','short term loans and advances']],
+['current_assets','Total current assets',['total current assets','current assets']],
+['ppe','Property, plant and equipment',['property plant and equipment','property, plant & equipment','fixed assets','net block','ppe']],
+['total_assets','Total assets',['total assets','assets total']],
+['current_liabilities','Total current liabilities',['total current liabilities','current liabilities']],
+['short_term_debt','Short-term borrowings',['short term borrowings','short-term debt','current borrowings','short term debt']],
+['long_term_debt','Long-term borrowings',['long term borrowings','long-term debt','non current borrowings','long term debt']],
+['total_debt','Total interest-bearing debt',['total borrowings','total debt','borrowings','interest bearing debt']],
+['total_liabilities','Total liabilities',['total liabilities','liabilities total']],
+['equity','Shareholders equity',['total equity','shareholders equity','shareholders funds','shareholders’ funds','total shareholders funds','net worth','owners equity']],
+['revenue','Revenue / sales',['revenue from operations','total revenue','revenue','net sales','sales turnover','turnover']],
+['cogs','Cost of goods sold / materials consumed',['cost of goods sold','cost of revenue','cost of sales','materials consumed','cost of materials']],
+['gross_profit','Gross profit',['gross profit']],
+['operating_profit','Operating profit / EBIT',['operating profit','ebit','profit from operations']],
+['ebitda','EBITDA',['ebitda']],
+['interest_expense','Interest expense',['finance costs','interest expense','interest cost','interest paid']],
+['depreciation','Depreciation and amortisation',['depreciation and amortisation','depreciation & amortisation','depreciation']],
+['net_profit','Net profit after tax',['profit for the year','net profit after tax','profit after tax','pat','net income','net profit']],
+['profit_before_tax','Profit before tax',['profit before tax','pbt']],
+['tax_expense','Income tax expense',['tax expense','income tax']],
+['dividends','Dividends paid',['dividends paid','dividend']],
+['operating_cash_flow','Net cash from operating activities',['net cash from operating activities','cash flow from operating activities','operating cash flow']],
+['capex','Capital expenditure',['capital expenditure','purchase of property plant and equipment','purchase of fixed assets','purchase of ppe']],
+['investing_cash_flow','Net cash from investing activities',['net cash from investing activities','cash flow from investing activities']],
+['financing_cash_flow','Net cash from financing activities',['net cash from financing activities','cash flow from financing activities']],
+['opening_inventory','Opening inventory',['opening inventory','beginning inventory']],
+['opening_receivables','Opening trade receivables',['opening receivables','beginning receivables']],
+['opening_assets','Opening total assets',['opening total assets','beginning total assets']],
+['opening_equity','Opening shareholders equity',['opening equity','beginning equity','opening shareholders funds']],
+['shares','Weighted average shares outstanding',['weighted average shares','number of shares','shares outstanding']],
+['eps','Earnings per share',['earnings per share','basic eps','eps']],
+['market_price','Market price per share',['market price per share','share price','market price']],
+['dividend_per_share','Dividend per share',['dividend per share','dps']],
+['debt_service','Total debt service (principal + interest)',['debt service','principal repayment and interest']],
+['deposits','Total deposits (banking)',['total deposits','deposits']],
+['current_accounts','Current account deposits (banking)',['current account deposits','current deposits']],
+['savings_accounts','Savings account deposits (banking)',['savings account deposits','savings deposits']],
+['advances','Total advances / loans (banking)',['total advances','gross advances','loans and advances']],
+['gross_npa','Gross NPA (banking)',['gross npa','gross non performing assets']],
+['net_npa','Net NPA (banking)',['net npa','net non performing assets']],
+['net_interest_income','Net interest income (banking)',['net interest income','interest earned less interest expended']],
+['risk_weighted_assets','Risk-weighted assets (banking)',['risk weighted assets','risk-weighted assets']],
+['capital_funds','Regulatory capital (banking)',['capital adequacy capital','tier 1 plus tier 2 capital','regulatory capital']]
+];
+const state={values:{},sources:{},results:[],checks:[],raw:[]};
+const moneyKeys=new Set(fields.map(x=>x[0]));
+const fmt=n=>Number.isFinite(n)?new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(n):'—';
+function setStatus(s){document.getElementById('status').textContent=s}
+function norm(s){return String(s||'').toLowerCase().replace(/[\u00a0]/g,' ').replace(/[₹$€£,]/g,'').replace(/\s+/g,' ').trim()}
+function parseNum(s){if(typeof s==='number')return s;let t=String(s??'').replace(/[₹$€£,\s]/g,'').replace(/\(([^)]+)\)/,'-$1').replace(/%$/,'');let m=t.match(/-?\d+(?:\.\d+)?/);return m?Number(m[0]):NaN}
+function findField(label){let n=norm(label);let best=null,score=0;for(const f of fields){for(const a of f[2]){let an=norm(a);if(n===an)return f[0];if(n.includes(an)&&an.length>score){best=f[0];score=an.length}}}return best}
+function addExtract(label,value,source){let key=findField(label);if(!key||!Number.isFinite(parseNum(value)))return;let v=parseNum(value);if(!(key in state.values)||state.values[key]===null){state.values[key]=v;state.sources[key]=source}}
+function scanText(text,source){state.raw.push({source,text:text.slice(0,30000)});let lines=text.split(/\r?\n/);for(let line of lines){let clean=line.replace(/\t/g,' ').trim();if(!clean)continue;let m=clean.match(/^(.{2,90}?)\s+(?:₹|Rs\.?|INR)?\s*\(?(-?[\d,]+(?:\.\d+)?)\)?\s*$/i);if(m)addExtract(m[1],m[2],source);else{let m2=clean.match(/^(.{2,90}?)[\s:|]+(?:₹|Rs\.?|INR)?\s*\(?(-?[\d,]+(?:\.\d+)?)\)?(?:\s|$)/i);if(m2)addExtract(m2[1],m2[2],source)}}}
+async function readPDF(file){let buf=await file.arrayBuffer(),pdf=await pdfjsLib.getDocument({data:buf}).promise,all='';for(let i=1;i<=pdf.numPages;i++){let page=await pdf.getPage(i),content=await page.getTextContent();let text=content.items.map(x=>x.str).join(' ');if(text.trim().length<20&&window.Tesseract){let vp=page.getViewport({scale:1.5}),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');canvas.width=vp.width;canvas.height=vp.height;await page.render({canvasContext:ctx,viewport:vp}).promise;let ocr=await Tesseract.recognize(canvas,'eng');text=ocr.data.text}all+='\n'+text}return all}
+async function readSheet(file){let data=await file.arrayBuffer(),wb=XLSX.read(data,{type:'array'}),texts=[];wb.SheetNames.forEach(name=>{let rows=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:''});texts.push('SHEET '+name+'\n'+rows.map(r=>r.join(' | ')).join('\n'))});return texts.join('\n')}
+async function processFiles(){let files=[...document.getElementById('files').files];if(!files.length){setStatus('Choose at least one file.');return}state.values={};state.sources={};state.raw=[];for(let i=0;i<files.length;i++){let f=files[i];setStatus(`Reading ${i+1}/${files.length}: ${f.name}`);try{let ext=f.name.split('.').pop().toLowerCase(),txt;if(ext==='pdf')txt=await readPDF(f);else if(['xlsx','xls','csv'].includes(ext)){if(ext==='csv'){txt=await f.text()}else txt=await readSheet(f)}else continue;scanText(txt,f.name)}catch(e){console.error(e)}}renderData();setStatus(`Processed ${files.length} file(s). ${Object.keys(state.values).length} financial fields detected. Review every value.`);showTab('data')}
+function renderData(){let body=document.getElementById('dataRows');body.innerHTML='';fields.forEach(f=>{let tr=document.createElement('tr');let val=state.values[f[0]];tr.innerHTML=`<td>${f[1]}</td><td><input type="number" step="any" data-key="${f[0]}" placeholder="Not found" value="${val??''}"></td><td class="small">${state.sources[f[0]]||'Manual / not detected'}</td>`;body.appendChild(tr)});body.querySelectorAll('input').forEach(inp=>inp.addEventListener('change',()=>{let v=inp.value.trim();state.values[inp.dataset.key]=v===''?null:Number(v)}))}
+function get(k){let v=state.values[k];return Number.isFinite(v)?v:null}
+function sum(...ks){let vals=ks.map(get);return vals.every(v=>v!==null)?vals.reduce((a,b)=>a+b,0):null}
+function div(a,b){return a!==null&&b!==null&&b!==0?a/b:null}
+function avg(open,close){return open!==null&&close!==null?(open+close)/2:null}
+function compute(){
+let v=state.values,ca=get('current_assets')??sum('cash','marketable_securities','receivables','inventory','other_current_assets'),cl=get('current_liabilities'),debt=get('total_debt')??sum('short_term_debt','long_term_debt'),eq=get('equity'),assets=get('total_assets'),rev=get('revenue'),cogs=get('cogs'),gp=get('gross_profit')??(rev!==null&&cogs!==null?rev-cogs:null),ebit=get('operating_profit'),ebitda=get('ebitda'),int=get('interest_expense'),np=get('net_profit'),ocf=get('operating_cash_flow'),inv=get('inventory'),rec=get('receivables');
+let avgAssets=avg(get('opening_assets'),assets),avgEq=avg(get('opening_equity'),eq),avgInv=avg(get('opening_inventory'),inv),avgRec=avg(get('opening_receivables'),rec);
+let r=[];
+function add(cat,name,val,formula,description,unit='x'){r.push({cat,name,val,formula,description,unit})}
+add('Liquidity','Current ratio',div(ca,cl),'Current assets ÷ current liabilities','Short-term obligation coverage.');
+let quick=ca!==null&&inv!==null?ca-inv:null;
+add('Liquidity','Quick ratio',div(quick,cl),'(Current assets − inventory) ÷ current liabilities','Liquidity excluding inventory.');
+add('Liquidity','Cash ratio',div(sum('cash','marketable_securities'),cl),'(Cash + short-term investments) ÷ current liabilities','Immediate liquidity.');
+add('Solvency','Debt-to-equity',div(debt,eq),'Interest-bearing debt ÷ equity','Financial leverage.');
+add('Solvency','Debt ratio',div(debt,assets),'Total debt ÷ total assets','Debt-funded share of assets.','%');
+add('Solvency','Equity ratio',div(eq,assets),'Equity ÷ total assets','Equity-funded share of assets.','%');
+add('Profitability','Gross profit margin',div(gp,rev),'Gross profit ÷ revenue','Gross profitability.','%');
+add('Profitability','Operating profit margin',div(ebit,rev),'EBIT ÷ revenue','Operating profitability.','%');
+add('Profitability','EBITDA margin',div(ebitda,rev),'EBITDA ÷ revenue','Operating cash-earnings proxy.','%');
+add('Profitability','Net profit margin',div(np,rev),'Net profit ÷ revenue','After-tax profitability.','%');
+add('Profitability','Return on assets (ROA)',div(np,avgAssets),'Net profit ÷ average total assets','Profit generated by assets.','%');
+add('Profitability','Return on equity (ROE)',div(np,avgEq),'Net profit ÷ average equity','Return generated on average equity.','%');
+add('Efficiency','Total asset turnover',div(rev,avgAssets),'Revenue ÷ average total assets','Revenue generated per unit of assets.');
+add('Efficiency','Inventory turnover',div(cogs,avgInv),'COGS ÷ average inventory','Inventory movement during period.');
+add('Efficiency','Receivables turnover',div(rev,avgRec),'Revenue ÷ average receivables','Collection efficiency proxy.');
+add('Efficiency','Days sales outstanding',div(avgRec*365,rev),'Average receivables × 365 ÷ revenue','Approximate collection days.','days');
+add('Coverage','Interest coverage',div(ebit,int),'EBIT ÷ interest expense','Ability to cover interest.');
+add('Coverage','Debt service coverage (DSCR)',div(ocf,get('debt_service')),'Operating cash flow ÷ debt service','Cash available relative to debt service.');
+add('Cash flow','Operating cash flow ratio',div(ocf,cl),'Operating cash flow ÷ current liabilities','Operating cash coverage.');
+add('Cash flow','Cash flow to debt',div(ocf,debt),'Operating cash flow ÷ total debt','Operating cash flow relative to debt.','%');
+add('Cash flow','Free cash flow',ocf!==null&&get('capex')!==null?ocf-get('capex'):null,'Operating cash flow − capital expenditure','Cash remaining after capital expenditure.','value');
+add('Cash flow','Cash flow margin',div(ocf,rev),'Operating cash flow ÷ revenue','Cash generated per unit of revenue.','%');
+let eps=get('eps');if(eps===null&&np!==null&&get('shares')!==null)eps=div(np,get('shares'));
+add('Investment','Earnings per share (EPS)',eps,'Net profit attributable to ordinary shareholders ÷ weighted average shares','Requires attributable profit and weighted average shares.','value');
+let price=get('market_price');
+add('Investment','Price-to-earnings (P/E)',div(price,eps),'Market price per share ÷ EPS','Requires market price and EPS.');
+add('Investment','Book value per share',div(eq,get('shares')),'Equity ÷ shares outstanding','Simplified; preference equity may need adjustment.','value');
+add('Investment','Dividend yield',div(get('dividend_per_share'),price),'Dividend per share ÷ market price','Requires DPS and market price.','%');
+add('Investment','Payout ratio',div(get('dividends'),np),'Dividends ÷ net profit','Requires total dividends and net profit.','%');
+add('Banking','CASA ratio',div(sum('current_accounts','savings_accounts'),get('deposits')),'(Current + savings deposits) ÷ total deposits','Bank-specific deposit mix.','%');
+add('Banking','Credit-deposit ratio',div(get('advances'),get('deposits')),'Total advances ÷ total deposits','Bank-specific lending relative to deposits.','%');
+add('Banking','Gross NPA ratio',div(get('gross_npa'),get('advances')),'Gross NPA ÷ gross advances','Use consistent regulatory definitions.','%');
+add('Banking','Net NPA ratio',div(get('net_npa'),get('advances')),'Net NPA ÷ net advances','Use net advances where required by applicable definition.','%');
+add('Banking','Net interest margin (NIM)',null,'Net interest income ÷ average earning assets','Requires average earning assets; not inferred from total assets.','%');
+add('Banking','Capital adequacy ratio (CAR / CRAR)',div(get('capital_funds'),get('risk_weighted_assets')),'Eligible regulatory capital ÷ risk-weighted assets','Regulatory capital definitions must be verified.','%');
+state.results=r;state.checks=[];
+if(assets!==null&&get('total_liabilities')!==null&&eq!==null){let diff=assets-(get('total_liabilities')+eq);state.checks.push({ok:Math.abs(diff)<Math.max(1,Math.abs(assets)*.005),text:`Balance sheet equation check: assets vs liabilities + equity. Difference: ${fmt(diff)}.`})}else state.checks.push({ok:null,text:'Balance sheet equation check unavailable: total assets, total liabilities and equity are all needed.'});
+if(rev!==null&&np!==null)state.checks.push({ok:rev>=np,text:'Revenue and net profit are present. Confirm they refer to the same period and consolidated/standalone basis.'});
+if(!get('opening_assets'))state.checks.push({ok:null,text:'Opening assets missing: ROA uses closing assets as unavailable? No, average-based ROA is therefore not calculated.'});
+renderAnalysis();showTab('analysis')}
+function renderAnalysis(){
+let available=state.results.filter(x=>x.val!==null).length;document.getElementById('summaryLine').textContent=`${document.getElementById('company').value||'Company not specified'} · ${document.getElementById('period').value||'Period not specified'} · ${available} of ${state.results.length} ratios calculated.`;
+let vals=[['Fields available',Object.values(state.values).filter(x=>x!==null&&Number.isFinite(x)).length],['Ratios calculated',available],['Ratios needing data',state.results.length-available],['Statements processed',state.raw.length]];
+document.getElementById('stats').innerHTML=vals.map(x=>`<div class="stat"><strong>${x[1]}</strong><span>${x[0]}</span></div>`).join('');
+let cats=[...new Set(state.results.map(x=>x.cat))],sel=document.getElementById('categoryFilter'),old=sel.value;sel.innerHTML='<option value="all">All categories</option>'+cats.map(c=>`<option>${c}</option>`).join('');sel.value=cats.includes(old)?old:'all';
+drawRatios();document.getElementById('checks').innerHTML=state.checks.map(c=>`<p><span class="pill ${c.ok===false?'bad':c.ok===null?'warn':''}">${c.ok===true?'PASS':c.ok===false?'CHECK':'INFO'}</span> ${c.text}</p>`).join('')}
+function drawRatios(){let cat=document.getElementById('categoryFilter').value,dis=document.getElementById('displayFilter').value,items=state.results.filter(x=>(cat==='all'||x.cat===cat)&&(dis==='all'||(dis==='available'?x.val!==null:x.val===null)));let groups={};items.forEach(x=>(groups[x.cat]??=[]).push(x));document.getElementById('ratios').innerHTML=Object.entries(groups).map(([g,arr])=>`<div class="ratio-group"><h3>${g}</h3>${arr.map(x=>`<div class="ratio"><div>${x.name}<small>${x.formula}<br>${x.description}</small></div><b>${x.val===null?'<span class="muted">Insufficient data</span>':fmt(x.val)+(x.unit==='%'?'%':x.unit==='days'?' days':x.unit==='x'?'x':'')}</b></div>`).join('')}</div>`).join('')||'<p class="muted">No ratios match this filter.</p>'}
+function showTab(id){document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('hidden',x.id!==id));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab===id));window.scrollTo({top:0,behavior:'smooth'})}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.tab)));
+document.getElementById('extractBtn').onclick=processFiles;
+document.getElementById('addRow').onclick=()=>{let key=prompt('Enter an internal field key from the data list (e.g. revenue, current_assets, interest_expense):');if(!key||!fields.some(f=>f[0]===key)){alert('Unknown field key. Use a key from the financial item list.');return}let value=prompt('Enter numeric value:');if(value!==null&&value.trim()!==''){state.values[key]=parseNum(value);state.sources[key]='Manual entry';renderData()}};
+document.getElementById('calculateBtn').onclick=()=>{document.querySelectorAll('#dataRows input').forEach(i=>{state.values[i.dataset.key]=i.value.trim()===''?null:Number(i.value)});compute()};
+document.getElementById('categoryFilter').onchange=drawRatios;document.getElementById('displayFilter').onchange=drawRatios;
+document.getElementById('demoBtn').onclick=()=>{state.values={cash:100000,receivables:150000,inventory:200000,current_assets:500000,current_liabilities:250000,total_assets:1200000,total_liabilities:500000,total_debt:300000,equity:700000,revenue:2000000,cogs:1100000,gross_profit:900000,operating_profit:300000,ebitda:350000,interest_expense:50000,net_profit:180000,operating_cash_flow:220000,capex:70000,opening_assets:1100000,opening_equity:650000,opening_inventory:180000,opening_receivables:130000,shares:100000,eps:1.8,market_price:45,dividends:50000};state.sources={};state.raw=[{source:'Built-in demo',text:''}];document.getElementById('company').value='Demo Manufacturing Ltd';document.getElementById('period').value='FY 2025';renderData();setStatus('Demo figures loaded. Review them and calculate.');showTab('data')};
+document.getElementById('csvReport').onclick=()=>{let rows=[['Financial item','Value','Source'],...fields.map(f=>[f[1],state.values[f[0]]??'',state.sources[f[0]]||''])];download('finanalytics-data.csv',rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv')};
+document.getElementById('htmlReport').onclick=()=>{if(!state.results.length){alert('Calculate ratios first.');return}let body=state.results.map(x=>`<tr><td>${x.cat}</td><td>${x.name}</td><td>${x.val===null?'Insufficient data':fmt(x.val)+(x.unit==='%'?'%':x.unit==='x'?'x':x.unit==='days'?' days':'')}</td><td>${x.formula}</td></tr>`).join('');let doc=`<!doctype html><meta charset="utf-8"><title>FINANALYTICS report</title><style>body{font:14px Arial;margin:30px;color:#172033}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccd3dc;padding:8px;text-align:left}th{background:#eef2f7}small{color:#555}</style><h1>FINANALYTICS</h1><h2>Financial ratio analysis</h2><p>${document.getElementById('company').value} · ${document.getElementById('period').value}</p><p>Currency/unit: ${document.getElementById('currency').value}</p><table><tr><th>Category</th><th>Ratio</th><th>Result</th><th>Formula</th></tr>${body}</table><h3>Important</h3><p>Results depend on extracted and user-verified data. Missing inputs are not assumed to be zero. This report is analytical assistance, not an audit, credit rating or investment recommendation.</p>`;download('finanalytics-report.html',doc,'text/html')};
+function download(name,content,type){let a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+</script>
+</body></html>
